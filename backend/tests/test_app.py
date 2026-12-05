@@ -12,6 +12,8 @@ sys.modules["confluent_kafka"] = MagicMock()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app.main as main_module
+import app.consumer as consumer_module
+from app.metrics import metrics
 
 
 pipeline = main_module.pipeline
@@ -22,6 +24,8 @@ def reset_pipeline() -> None:
     pipeline.raw_messages.clear()
     pipeline.processed_messages.clear()
     pipeline.total_ingested_messages = 0
+    pipeline.processed_message_ids.clear()
+    pipeline.processed_by_id.clear()
     pipeline.topic_counter.clear()
     pipeline.topic_group_counts.clear()
     pipeline.cluster_counts.clear()
@@ -36,6 +40,15 @@ def reset_pipeline() -> None:
     pipeline.next_cluster_number = 1
     pipeline.next_topic_group_number = 1
     main_module.subscribers.clear()
+    for field in (
+        "messages_processed",
+        "messages_retried",
+        "messages_dead_lettered",
+        "duplicates_skipped",
+        "processing_failures",
+    ):
+        setattr(metrics, field, 0)
+    metrics.processing_seconds_total = 0.0
 
 
 @pytest.fixture(autouse=True)
@@ -55,6 +68,14 @@ def test_health_check_returns_ok() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_metrics_endpoint_exposes_processing_counters() -> None:
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert "chat_messages_processed_total 0" in response.text
+    assert "chat_processing_seconds_total 0.000000" in response.text
+
+
 def test_post_message_accepts_messages(monkeypatch: pytest.MonkeyPatch) -> None:
     captured_messages = []
 
@@ -70,7 +91,9 @@ def test_post_message_accepts_messages(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "accepted"}
-    assert captured_messages == [{"username": "user1", "body": "hello world"}]
+    assert captured_messages[0]["username"] == "user1"
+    assert captured_messages[0]["body"] == "hello world"
+    assert captured_messages[0]["message_id"]
 
 
 def test_post_message_accepts_longer_usernames(
@@ -90,7 +113,71 @@ def test_post_message_accepts_longer_usernames(
     )
 
     assert response.status_code == 200
-    assert captured_messages == [{"username": username, "body": "hello world"}]
+    assert captured_messages[0]["username"] == username
+    assert captured_messages[0]["body"] == "hello world"
+    assert captured_messages[0]["message_id"]
+
+
+def test_duplicate_message_ids_are_not_counted_twice() -> None:
+    first = pipeline.ingest("user1", "this game sucks", message_id="message-1")
+    second = pipeline.ingest("user2", "this game sucks", message_id="message-1")
+
+    assert first == second
+    assert pipeline.total_ingested_messages == 1
+    assert len(pipeline.processed_messages) == 1
+
+
+class FakeKafkaMessage:
+    def __init__(self, headers=None):
+        self._headers = headers
+
+    def value(self):
+        return b'{"username":"user1","body":"hello"}'
+
+    def headers(self):
+        return self._headers
+
+
+def test_failed_message_is_sent_to_retry_topic(monkeypatch: pytest.MonkeyPatch) -> None:
+    published = []
+
+    def fake_send_message(message, topic, headers):
+        published.append((message, topic, headers))
+
+    def failing_ingest(_username, _body):
+        raise ValueError("temporary processing failure")
+
+    monkeypatch.setattr(consumer_module, "send_message", fake_send_message)
+    monkeypatch.setattr(consumer_module.pipeline, "ingest", failing_ingest)
+
+    result = consumer_module.process_message(FakeKafkaMessage())
+
+    assert result == "retry"
+    assert published[0][1] == "chat_retry"
+    assert dict(published[0][2])["x-retry-count"] == b"1"
+
+
+def test_exhausted_message_is_sent_to_dead_letter_topic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    published = []
+
+    def fake_send_message(message, topic, headers):
+        published.append((message, topic, headers))
+
+    def failing_ingest(_username, _body):
+        raise ValueError("permanent processing failure")
+
+    monkeypatch.setattr(consumer_module, "send_message", fake_send_message)
+    monkeypatch.setattr(consumer_module.pipeline, "ingest", failing_ingest)
+
+    result = consumer_module.process_message(
+        FakeKafkaMessage(headers=[("x-retry-count", b"3")])
+    )
+
+    assert result == "dead-letter"
+    assert published[0][1] == "chat_dead_letter"
+    assert dict(published[0][2])["x-retry-count"] == b"4"
 
 
 def test_near_duplicate_messages_form_single_cluster() -> None:

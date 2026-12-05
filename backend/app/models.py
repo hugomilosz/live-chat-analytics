@@ -7,11 +7,13 @@ from pydantic import BaseModel, Field
 
 
 class ChatMessageIn(BaseModel):
+    message_id: str | None = Field(default=None, min_length=1, max_length=100)
     username: str = Field(..., min_length=1, max_length=80)
     body: str = Field(..., min_length=1, max_length=400)
 
 
 class ProcessedMessage(BaseModel):
+    message_id: str
     username: str
     original_body: str
     normalised_body: str

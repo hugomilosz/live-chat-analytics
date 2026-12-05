@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
+from uuid import uuid4
 
 from .models import (
     DashboardSummary,
@@ -36,6 +37,8 @@ class ChatPipeline:
         self.raw_messages: deque[dict] = deque(maxlen=500)
         self.processed_messages: deque[ProcessedMessage] = deque(maxlen=500)
         self.total_ingested_messages = 0
+        self.processed_message_ids: set[str] = set()
+        self.processed_by_id: dict[str, ProcessedMessage] = {}
         self.topic_counter: Counter[str] = Counter()
         self.topic_group_counts: Counter[str] = Counter()
         self.cluster_counts: Counter[str] = Counter()
@@ -52,7 +55,17 @@ class ChatPipeline:
         self.next_cluster_number = 1
         self.next_topic_group_number = 1
 
-    def ingest(self, username: str, body: str) -> ProcessedMessage:
+    def ingest(
+        self,
+        username: str,
+        body: str,
+        message_id: str | None = None,
+    ) -> ProcessedMessage:
+        message_id = message_id or str(uuid4())
+        existing_message = self.processed_by_id.get(message_id)
+        if existing_message is not None:
+            return existing_message
+
         timestamp = datetime.now(timezone.utc)
         self.total_ingested_messages += 1
         self.raw_messages.append(
@@ -76,6 +89,7 @@ class ChatPipeline:
             else self.assign_cluster(normalised_body, cluster_label)
         )
         processed = ProcessedMessage(
+            message_id=message_id,
             username=username,
             original_body=body,
             normalised_body=normalised_body,
@@ -100,7 +114,13 @@ class ChatPipeline:
         if not is_low_signal:
             self.sync_cluster_labels(cluster_key)
 
+        self.processed_message_ids.add(message_id)
+        self.processed_by_id[message_id] = processed
+
         return processed
+
+    def has_processed(self, message_id: str | None) -> bool:
+        return bool(message_id and message_id in self.processed_message_ids)
 
     def assign_cluster(self, normalised_body: str, cluster_label: str) -> str:
         best_match = None

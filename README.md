@@ -12,12 +12,17 @@ Chat Analyser is a real-time moderation analytics tool for live chat. It ingests
 - group near-duplicate messages into spam clusters
 - group related messages into shared topic phrases without forcing them into the same spam cluster
 - keep punctuation-only or otherwise low-signal messages visible in the live feed without surfacing them as spam clusters
+- retry failed processing through a retry topic before routing permanently failed messages to a dead-letter topic
+- attach stable message IDs so redelivered Kafka messages are processed idempotently
+- expose Prometheus-compatible processing counters at `/metrics`
 
 ### Pipeline
 
 1. The backend API receives a chat message.
 2. The API instantly publishes the message to the `chat_raw` Kafka topic in Redpanda.
 3. A background consumer (running asynchronously inside the FastAPI event loop) pulls the message.
+   - processing failures are republished to `chat_retry` up to the configured retry limit
+   - messages that continue to fail are published to `chat_dead_letter`
 4. The message is normalised:
    - lowercased
    - Unicode normalised
@@ -35,6 +40,13 @@ Chat Analyser is a real-time moderation analytics tool for live chat. It ingests
    - top topic signals based on canonical shared phrases
 7. The backend broadcasts the updated state to all connected frontend clients via WebSockets.
 
+### Reliability signals
+
+- Messages carry a `message_id` and duplicate IDs are acknowledged without being counted twice.
+- Processing failures are sent to `chat_retry` with `x-retry-count` and `x-last-error` headers.
+- Messages that exceed `CHAT_ANALYSER_MAX_RETRIES` are sent to `chat_dead_letter` for investigation.
+- `/metrics` exposes processed, retried, dead-lettered, duplicate, and failure counters.
+
 ## Dashboard signals
 
 - `Spam Clusters` are for near-duplicate messages such as `this game sux`, `this game suxx`, and `this gaem sucks`.
@@ -42,6 +54,7 @@ Chat Analyser is a real-time moderation analytics tool for live chat. It ingests
 - Low-signal messages such as punctuation-only bursts stay visible in `Recent Messages`, but are excluded from `Spam Clusters`.
 - `Topic Groups` are broader subject buckets such as `this game` or `stream audio`. Messages can share a topic group even when they are not duplicates, for example `this game is bad` and `this game is good`.
 - `Top Topics` prefer shared phrases over loose single words, so the dashboard surfaces signals like `this game` rather than filler terms.
+- Failed messages are retried through `chat_retry` and then preserved in `chat_dead_letter` with retry/error headers for investigation.
 
 ## Tech stack
 
@@ -216,6 +229,10 @@ Simple health check.
 ### `GET /api/summary`
 
 Returns the current dashboard summary.
+
+### `GET /metrics`
+
+Returns Prometheus-compatible processing counters for local monitoring.
 
 ### `POST /api/messages`
 

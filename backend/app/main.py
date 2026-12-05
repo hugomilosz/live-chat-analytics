@@ -3,12 +3,15 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
+from uuid import uuid4
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 
 from .config import CORS_ORIGINS, SUMMARY_BROADCAST_DEBOUNCE_SECONDS
 from .models import ChatMessageIn
+from .metrics import metrics
 from .sample_data import random_message
 from .kafka import flush_producer, send_message
 from .state import pipeline
@@ -76,6 +79,11 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/metrics", response_class=PlainTextResponse)
+def get_metrics() -> str:
+    return metrics.prometheus_text()
+
+
 @app.get("/api/summary")
 def get_summary():
     return pipeline.summary()
@@ -93,7 +101,8 @@ async def broadcast_summary():
 
 
 def queue_message(message: ChatMessageIn | dict[str, Any]) -> dict[str, Any]:
-    payload = message if isinstance(message, dict) else message.model_dump()
+    payload = dict(message) if isinstance(message, dict) else message.model_dump()
+    payload["message_id"] = payload.get("message_id") or str(uuid4())
     send_message(payload)
     return payload
 
