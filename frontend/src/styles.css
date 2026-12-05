@@ -143,6 +143,30 @@ h1 {
   background: rgba(255, 255, 255, 0.04);
 }
 
+.sentiment-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.sentiment-row {
+  display: flex;
+  justify-content: space-between;
+  border-left: 3px solid var(--muted);
+  padding: 0.6rem 0.8rem;
+  background: rgba(255, 255, 255, 0.04);
+  text-transform: capitalize;
+}
+
+.sentiment-positive { border-color: #59c98a; color: #8ee3af; }
+.sentiment-negative { border-color: #ed7c72; color: #ffaaa1; }
+.sentiment-neutral { border-color: #c5b888; color: #e3d59c; }
+
+.message-sentiment {
+  display: block;
+  margin-top: 0.35rem;
+  text-transform: capitalize;
+}
+
 .topic-pill {
   display: flex;
   justify-content: space-between;

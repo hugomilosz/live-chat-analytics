@@ -12,6 +12,7 @@ const emptySummary = {
   messages_last_minute: 0,
   unique_users_last_minute: 0,
   top_topics: [],
+  sentiment_breakdown: [],
   topic_groups: [],
   spam_clusters: [],
   recent_messages: [],
@@ -106,6 +107,25 @@ export default function App() {
       </section>
 
       <section className="panel-grid">
+        <article className="panel">
+          <div className="panel-header">
+            <h2>Recent Sentiment</h2>
+            <span>Last minute</span>
+          </div>
+          <div className="sentiment-list">
+            {summary.sentiment_breakdown.length === 0 ? (
+              <p className="empty-state">No sentiment data yet.</p>
+            ) : (
+              summary.sentiment_breakdown.map((item) => (
+                <div className={`sentiment-row sentiment-${item.label}`} key={item.label}>
+                  <span>{item.label}</span>
+                  <strong>{item.count}</strong>
+                </div>
+              ))
+            )}
+          </div>
+        </article>
+
         <article className="panel">
           <div className="panel-header">
             <h2>Top Topics</h2>
@@ -206,6 +226,9 @@ export default function App() {
                   </div>
                   <div className="message-output">
                     <code title={message.cluster_label}>{message.cluster_label}</code>
+                    <small className={`message-sentiment sentiment-${message.sentiment}`}>
+                      {message.sentiment} ({message.sentiment_score})
+                    </small>
                     <small>cluster: {message.cluster_key}</small>
                     <small
                       className="message-supporting-text"

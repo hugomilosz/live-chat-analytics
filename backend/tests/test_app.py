@@ -68,6 +68,25 @@ def test_health_check_returns_ok() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_sentiment_is_attached_to_processed_messages() -> None:
+    pipeline.ingest("positive_user", "LET'S GOOOO 🔥")
+    pipeline.ingest("negative_user", "this game is terrible")
+    pipeline.ingest("neutral_user", "the stream starts at 8pm")
+
+    summary = client.get("/api/summary").json()
+
+    assert {message["sentiment"] for message in summary["recent_messages"]} == {
+        "positive",
+        "negative",
+        "neutral",
+    }
+    assert {item["label"] for item in summary["sentiment_breakdown"]} == {
+        "positive",
+        "negative",
+        "neutral",
+    }
+
+
 def test_metrics_endpoint_exposes_processing_counters() -> None:
     response = client.get("/metrics")
 
