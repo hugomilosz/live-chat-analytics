@@ -21,7 +21,7 @@ from .normalisation import (
     normalise_text,
 )
 from .similarity import fuzzy_jaccard_similarity, token_similarity
-from .sentiment import analyse_sentiment
+from .sentiment import analyse_sentiment, model_sentiment
 
 DIRECT_TOKEN_MATCH_THRESHOLD = 0.6
 SEQUENCE_MATCH_THRESHOLD = 0.82
@@ -79,7 +79,9 @@ class ChatPipeline:
         )
 
         normalised_body = normalise_text(body)
-        sentiment = analyse_sentiment(body)
+        rule_sentiment = analyse_sentiment(body)
+        model_result = model_sentiment(body)
+        sentiment = model_result or rule_sentiment
         is_low_signal = is_low_signal_message(normalised_body)
         cluster_label = (
             LOW_SIGNAL_CLUSTER_LABEL
@@ -100,6 +102,9 @@ class ChatPipeline:
             cluster_label=cluster_label,
             sentiment=sentiment.label,
             sentiment_score=sentiment.score,
+            sentiment_source=sentiment.source,
+            rule_sentiment=rule_sentiment.label,
+            model_sentiment=model_result.label if model_result else None,
             timestamp=timestamp,
         )
 

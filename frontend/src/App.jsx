@@ -227,7 +227,7 @@ export default function App() {
                   <div className="message-output">
                     <code title={message.cluster_label}>{message.cluster_label}</code>
                     <small className={`message-sentiment sentiment-${message.sentiment}`}>
-                      {message.sentiment} ({message.sentiment_score})
+                      {message.sentiment} ({message.sentiment_score}) · {message.sentiment_source}
                     </small>
                     <small>cluster: {message.cluster_key}</small>
                     <small

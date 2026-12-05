@@ -39,3 +39,9 @@ SUMMARY_BROADCAST_DEBOUNCE_SECONDS = float(
     os.getenv("CHAT_ANALYSER_BROADCAST_DEBOUNCE_SECONDS", "0.2")
 )
 CHAT_ANALYSER_API_BASE = os.getenv("CHAT_ANALYSER_API_BASE", "http://127.0.0.1:8000")
+SENTIMENT_MODEL_ENABLED = os.getenv("SENTIMENT_MODEL_ENABLED", "false").lower() == "true"
+SENTIMENT_MODEL_NAME = os.getenv(
+    "SENTIMENT_MODEL_NAME",
+    "cardiffnlp/twitter-roberta-base-sentiment-latest",
+)
+SENTIMENT_MODEL_MAX_LENGTH = int(os.getenv("SENTIMENT_MODEL_MAX_LENGTH", "128"))

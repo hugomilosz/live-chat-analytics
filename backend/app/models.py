@@ -21,6 +21,9 @@ class ProcessedMessage(BaseModel):
     cluster_label: str
     sentiment: str
     sentiment_score: float
+    sentiment_source: str
+    rule_sentiment: str
+    model_sentiment: str | None
     timestamp: datetime
 
 

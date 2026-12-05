@@ -43,6 +43,7 @@ flowchart TD
 - retry failed processing through a retry topic before routing permanently failed messages to a dead-letter topic
 - attach stable message IDs so redelivered Kafka messages are processed idempotently
 - expose Prometheus-compatible processing counters at `/metrics`
+- classify sentiment with an explainable baseline, with optional Hugging Face transformer analysis
 
 ### Pipeline
 
@@ -66,6 +67,7 @@ flowchart TD
    - rolling spam severity based on recent repetition in the last 30 seconds
    - topic groups based on shared subject phrases
    - top topic signals based on canonical shared phrases
+   - positive, negative, or neutral sentiment for each message
 7. The backend broadcasts the updated state to all connected frontend clients via WebSockets.
 
 ### Reliability signals
@@ -146,6 +148,19 @@ The frontend supports:
 
 - `VITE_API_BASE`
 - `VITE_WS_BASE`
+
+Optional transformer sentiment analysis is disabled by default. To enable the
+Hugging Face CardiffNLP model, install the dependencies and set:
+
+```bash
+pip install transformers torch
+export SENTIMENT_MODEL_ENABLED=true
+```
+
+The model is loaded once when the first message is analysed. If it cannot be
+loaded or a prediction fails, the explainable rule-based scorer remains active.
+The selected sentiment, score, source, and rule-based label are included in
+each processed message so the two approaches can be compared.
 
 ### 1. Start the Message Broker (Redpanda)
 

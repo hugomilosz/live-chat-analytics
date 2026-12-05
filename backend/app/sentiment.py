@@ -4,6 +4,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+import logging
+
+from .config import (
+    SENTIMENT_MODEL_ENABLED,
+    SENTIMENT_MODEL_MAX_LENGTH,
+    SENTIMENT_MODEL_NAME,
+)
+
+logger = logging.getLogger("chat_analyser.sentiment")
 
 
 POSITIVE_WORDS = {
@@ -26,6 +35,11 @@ TOKEN_PATTERN = re.compile(r"[a-z']+|[😀-🙏🌀-🫶❤❤️]")
 class SentimentResult:
     label: str
     score: float
+    source: str = "rule-based"
+
+
+_model_classifier = None
+_model_load_attempted = False
 
 
 def analyse_sentiment(text: str) -> SentimentResult:
@@ -79,3 +93,41 @@ def analyse_sentiment(text: str) -> SentimentResult:
         label = "neutral"
 
     return SentimentResult(label, round(normalised_score, 3))
+
+
+def model_sentiment(text: str) -> SentimentResult | None:
+    """Classify text with the optional Hugging Face model loaded once per process."""
+    global _model_classifier, _model_load_attempted
+
+    if not SENTIMENT_MODEL_ENABLED:
+        return None
+
+    if not _model_load_attempted:
+        _model_load_attempted = True
+        try:
+            from transformers import pipeline
+
+            _model_classifier = pipeline(
+                "text-classification",
+                model=SENTIMENT_MODEL_NAME,
+                truncation=True,
+                max_length=SENTIMENT_MODEL_MAX_LENGTH,
+            )
+            logger.info("sentiment_model_loaded", extra={"model": SENTIMENT_MODEL_NAME})
+        except Exception:
+            logger.exception("sentiment_model_unavailable")
+            return None
+
+    if _model_classifier is None:
+        return None
+
+    try:
+        prediction = _model_classifier(text, truncation=True, max_length=SENTIMENT_MODEL_MAX_LENGTH)[0]
+        label = prediction["label"].lower()
+        score = float(prediction["score"])
+        if label not in {"positive", "negative", "neutral"}:
+            return None
+        return SentimentResult(label, round(score, 3), "hugging-face")
+    except Exception:
+        logger.exception("sentiment_model_prediction_failed")
+        return None
