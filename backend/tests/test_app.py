@@ -128,11 +128,12 @@ def test_duplicate_message_ids_are_not_counted_twice() -> None:
 
 
 class FakeKafkaMessage:
-    def __init__(self, headers=None):
+    def __init__(self, headers=None, value=None):
         self._headers = headers
+        self._value = value or b'{"username":"user1","body":"hello"}'
 
     def value(self):
-        return b'{"username":"user1","body":"hello"}'
+        return self._value
 
     def headers(self):
         return self._headers
@@ -178,6 +179,23 @@ def test_exhausted_message_is_sent_to_dead_letter_topic(
     assert result == "dead-letter"
     assert published[0][1] == "chat_dead_letter"
     assert dict(published[0][2])["x-retry-count"] == b"4"
+
+
+def test_invalid_payload_goes_directly_to_dead_letter_topic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    published = []
+
+    def fake_send_message(message, topic, headers):
+        published.append((message, topic, headers))
+
+    monkeypatch.setattr(consumer_module, "send_message", fake_send_message)
+
+    result = consumer_module.process_message(FakeKafkaMessage(value=b"not-json"))
+
+    assert result == "dead-letter"
+    assert published[0][0] == {"raw_payload": "not-json"}
+    assert published[0][1] == "chat_dead_letter"
 
 
 def test_near_duplicate_messages_form_single_cluster() -> None:

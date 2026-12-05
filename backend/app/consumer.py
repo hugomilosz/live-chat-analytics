@@ -74,7 +74,20 @@ def route_failed_message(
 
 
 def process_message(message) -> str:
-    data = json.loads(message.value().decode("utf-8"))
+    raw_value = message.value()
+    try:
+        data = json.loads(raw_value.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        metrics.increment("processing_failures")
+        metrics.increment("messages_dead_lettered")
+        send_message(
+            {"raw_payload": raw_value.decode("utf-8", errors="replace")},
+            topic=KAFKA_TOPIC_CHAT_DEAD_LETTER,
+            headers=failure_headers(1, error),
+        )
+        logger.exception("chat_message_invalid_payload")
+        return "dead-letter"
+
     message_id = data.get("message_id")
     if pipeline.has_processed(message_id):
         metrics.increment("duplicates_skipped")
