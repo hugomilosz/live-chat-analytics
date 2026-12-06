@@ -48,15 +48,6 @@ flowchart TD
 - classify sentiment with an explainable baseline, with optional Hugging Face transformer analysis
 - show per-message sentiment labels and rolling sentiment totals in the dashboard
 
-## Demo
-
-The dashboard is designed to be viewed while a chat replay is running:
-
-The [dashboard demo recording](docs/chat-analyser-demo.mov) shows sample
-messages moving through the Kafka-backed pipeline, with near-duplicate
-clusters, topic groups, rolling severity, and sentiment labels appearing in
-the dashboard.
-
 ### Pipeline
 
 1. The backend API receives a chat message.
