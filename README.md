@@ -52,11 +52,10 @@ flowchart TD
 
 The dashboard is designed to be viewed while a chat replay is running:
 
-The planned recording shows messages moving through the Kafka-backed pipeline,
-with near-duplicate clusters, topic groups, rolling severity, and sentiment
-labels appearing in the dashboard. Add it as
-`docs/chat-analyser-demo.gif` when the local desktop capture is available; the
-README is intentionally not linked to a missing media file.
+The [dashboard demo recording](docs/chat-analyser-demo.mov) shows sample
+messages moving through the Kafka-backed pipeline, with near-duplicate
+clusters, topic groups, rolling severity, and sentiment labels appearing in
+the dashboard.
 
 ### Pipeline
 
