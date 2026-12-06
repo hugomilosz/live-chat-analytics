@@ -48,6 +48,12 @@ flowchart TD
 - classify sentiment with an explainable baseline, with optional Hugging Face transformer analysis
 - show per-message sentiment labels and rolling sentiment totals in the dashboard
 
+Sentiment analysis runs alongside normalisation and clustering. The lightweight
+rule-based scorer is enabled by default and recognises common chat signals such
+as emojis, capitalisation, punctuation, negation, and informal vocabulary. The
+optional Hugging Face model can replace the primary label while the rule-based
+result is retained for comparison.
+
 ### Pipeline
 
 1. The backend API receives a chat message.
@@ -314,6 +320,41 @@ python replay_chat.py path/to/chat.csv \
   --timestamp-field created_at \
   --speed 10
 ```
+
+### Evaluate Sentiment
+
+The [Emote-Controlled Twitch dataset](https://github.com/konstantinkobs/emote-controlled)
+contains 1,922 labelled Twitch comments with negative (`-1`), neutral (`0`),
+and positive (`1`) labels. It is useful as an evaluation set because the
+labels were assigned by three human annotators. The source repository states
+that the data is not for commercial use, so keep the downloaded CSV outside
+this repository and review its terms before redistribution.
+
+Download only the labelled file into a local data directory:
+
+```bash
+mkdir -p ../chat_data
+curl -L \
+  https://raw.githubusercontent.com/konstantinkobs/emote-controlled/master/data/labeled_dataset.csv \
+  -o ../chat_data/labeled_twitch_sentiment.csv
+```
+
+Evaluate the fast baseline:
+
+```bash
+python evaluate_sentiment.py ../chat_data/labeled_twitch_sentiment.csv
+```
+
+Evaluate both the baseline and the optional Hugging Face model:
+
+```bash
+pip install -r requirements-ml.txt
+python evaluate_sentiment.py ../chat_data/labeled_twitch_sentiment.csv --model
+```
+
+Use `--limit 200` for a quick smoke test. The evaluator reports accuracy,
+precision, recall, and a confusion matrix summary; it does not send the
+dataset through Kafka or modify the live dashboard.
 
 ## Run tests
 
