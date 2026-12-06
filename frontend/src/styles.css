@@ -256,6 +256,23 @@ h1 {
   flex: 1.2;
 }
 
+.message-author-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.sentiment-badge {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.16rem 0.48rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .message-row code {
   color: #f0af6d;
   white-space: pre-wrap;
@@ -274,6 +291,11 @@ h1 {
 
 .message-output small {
   color: #b8b2a7;
+}
+
+.message-output .message-sentiment {
+  color: inherit;
+  text-transform: capitalize;
 }
 
 .message-preview,

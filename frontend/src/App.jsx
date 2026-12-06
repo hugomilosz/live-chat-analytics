@@ -219,7 +219,12 @@ export default function App() {
               summary.recent_messages.map((message, index) => (
                 <div className="message-row" key={`${message.timestamp}-${index}`}>
                   <div className="message-input">
-                    <strong>{message.username}</strong>
+                    <div className="message-author-row">
+                      <strong>{message.username}</strong>
+                      <span className={`sentiment-badge sentiment-${message.sentiment}`}>
+                        {message.sentiment}
+                      </span>
+                    </div>
                     <p className="message-preview" title={message.original_body}>
                       {message.original_body}
                     </p>
