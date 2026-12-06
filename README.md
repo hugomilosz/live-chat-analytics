@@ -48,6 +48,16 @@ flowchart TD
 - classify sentiment with an explainable baseline, with optional Hugging Face transformer analysis
 - show per-message sentiment labels and rolling sentiment totals in the dashboard
 
+## Demo
+
+The dashboard is designed to be viewed while a chat replay is running:
+
+The planned recording shows messages moving through the Kafka-backed pipeline,
+with near-duplicate clusters, topic groups, rolling severity, and sentiment
+labels appearing in the dashboard. Add it as
+`docs/chat-analyser-demo.gif` when the local desktop capture is available; the
+README is intentionally not linked to a missing media file.
+
 ### Pipeline
 
 1. The backend API receives a chat message.
@@ -167,7 +177,7 @@ Optional transformer sentiment analysis is disabled by default. To enable the
 Hugging Face CardiffNLP model, install the dependencies and set:
 
 ```bash
-pip install transformers torch
+pip install -r requirements-ml.txt
 export SENTIMENT_MODEL_ENABLED=true
 ```
 
@@ -186,6 +196,11 @@ export SENTIMENT_MODEL_ENABLED=false
 Restart the backend after changing backend environment variables. The first
 transformer prediction may be slower while the model downloads and loads into
 memory.
+
+Transformer inference is currently performed in the consumer process. This is
+appropriate for smaller streams, but benchmark it with your own hardware before
+using it for high-volume chat; a separate inference worker or batched prediction
+would be the next scaling step.
 The selected sentiment, score, source, and rule-based label are included in
 each processed message so the two approaches can be compared.
 
@@ -313,9 +328,8 @@ python replay_chat.py path/to/chat.csv \
 ## Run tests
 
 ```bash
-cd backend
-source .venv/bin/activate
-pytest tests -q
+source backend/.venv/bin/activate
+python3 -m pytest backend/tests -q
 ```
 
 ## API
