@@ -19,11 +19,21 @@ class ProcessedMessage(BaseModel):
     normalised_body: str
     cluster_key: str
     cluster_label: str
+    sentiment: str
+    sentiment_score: float
+    sentiment_source: str
+    rule_sentiment: str
+    model_sentiment: str | None
     timestamp: datetime
 
 
 class TopicSummary(BaseModel):
     topic: str
+    count: int
+
+
+class SentimentSummary(BaseModel):
+    label: str
     count: int
 
 
@@ -50,6 +60,7 @@ class DashboardSummary(BaseModel):
     messages_last_minute: int
     unique_users_last_minute: int
     top_topics: List[TopicSummary]
+    sentiment_breakdown: List[SentimentSummary]
     topic_groups: List[TopicGroupSummary]
     spam_clusters: List[SpamClusterSummary]
     recent_messages: List[ProcessedMessage]

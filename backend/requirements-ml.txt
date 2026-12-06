@@ -1,0 +1,3 @@
+# Install after requirements.txt to enable Hugging Face sentiment analysis.
+transformers>=4.40,<5
+torch>=2.2,<3

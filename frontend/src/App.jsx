@@ -12,6 +12,7 @@ const emptySummary = {
   messages_last_minute: 0,
   unique_users_last_minute: 0,
   top_topics: [],
+  sentiment_breakdown: [],
   topic_groups: [],
   spam_clusters: [],
   recent_messages: [],
@@ -108,6 +109,25 @@ export default function App() {
       <section className="panel-grid">
         <article className="panel">
           <div className="panel-header">
+            <h2>Recent Sentiment</h2>
+            <span>Last minute</span>
+          </div>
+          <div className="sentiment-list">
+            {summary.sentiment_breakdown.length === 0 ? (
+              <p className="empty-state">No sentiment data yet.</p>
+            ) : (
+              summary.sentiment_breakdown.map((item) => (
+                <div className={`sentiment-row sentiment-${item.label}`} key={item.label}>
+                  <span>{item.label}</span>
+                  <strong>{item.count}</strong>
+                </div>
+              ))
+            )}
+          </div>
+        </article>
+
+        <article className="panel">
+          <div className="panel-header">
             <h2>Top Topics</h2>
             <span>Rolling signal</span>
           </div>
@@ -199,13 +219,21 @@ export default function App() {
               summary.recent_messages.map((message, index) => (
                 <div className="message-row" key={`${message.timestamp}-${index}`}>
                   <div className="message-input">
-                    <strong>{message.username}</strong>
+                    <div className="message-author-row">
+                      <strong>{message.username}</strong>
+                      <span className={`sentiment-badge sentiment-${message.sentiment}`}>
+                        {message.sentiment}
+                      </span>
+                    </div>
                     <p className="message-preview" title={message.original_body}>
                       {message.original_body}
                     </p>
                   </div>
                   <div className="message-output">
                     <code title={message.cluster_label}>{message.cluster_label}</code>
+                    <small className={`message-sentiment sentiment-${message.sentiment}`}>
+                      {message.sentiment} ({message.sentiment_score}) · {message.sentiment_source}
+                    </small>
                     <small>cluster: {message.cluster_key}</small>
                     <small
                       className="message-supporting-text"

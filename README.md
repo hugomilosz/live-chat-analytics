@@ -14,6 +14,7 @@ flowchart TD
     API[FastAPI Endpoint]
     Consumer[Background Consumer]
     Norm[Text Normaliser]
+    Sentiment[Sentiment Analysis<br/>(rule-based / Hugging Face)]
     Cluster[Spam & Topic Aggregator]
     WS[WebSocket Broadcaster]
   end
@@ -25,7 +26,8 @@ flowchart TD
   API -->|Produce| RP
   RP -->|Consume| Consumer
   Consumer --> Norm
-  Norm --> Cluster
+  Norm --> Sentiment
+  Sentiment --> Cluster
   Cluster --> WS
   WS -->|Live State| UI
 ```
@@ -43,6 +45,14 @@ flowchart TD
 - retry failed processing through a retry topic before routing permanently failed messages to a dead-letter topic
 - attach stable message IDs so redelivered Kafka messages are processed idempotently
 - expose Prometheus-compatible processing counters at `/metrics`
+- classify sentiment with an explainable baseline, with optional Hugging Face transformer analysis
+- show per-message sentiment labels and rolling sentiment totals in the dashboard
+
+Sentiment analysis runs alongside normalisation and clustering. The lightweight
+rule-based scorer is enabled by default and recognises common chat signals such
+as emojis, capitalisation, punctuation, negation, and informal vocabulary. The
+optional Hugging Face model can replace the primary label while the rule-based
+result is retained for comparison.
 
 ### Pipeline
 
@@ -66,6 +76,8 @@ flowchart TD
    - rolling spam severity based on recent repetition in the last 30 seconds
    - topic groups based on shared subject phrases
    - top topic signals based on canonical shared phrases
+   - positive, negative, or neutral sentiment for each message
+   - the sentiment score and analysis source (`rule-based` or `hugging-face`)
 7. The backend broadcasts the updated state to all connected frontend clients via WebSockets.
 
 ### Reliability signals
@@ -82,6 +94,8 @@ flowchart TD
 - Low-signal messages such as punctuation-only bursts stay visible in `Recent Messages`, but are excluded from `Spam Clusters`.
 - `Topic Groups` are broader subject buckets such as `this game` or `stream audio`. Messages can share a topic group even when they are not duplicates, for example `this game is bad` and `this game is good`.
 - `Top Topics` prefer shared phrases over loose single words, so the dashboard surfaces signals like `this game` rather than filler terms.
+- `Recent Sentiment` counts positive, negative, and neutral messages from the last minute.
+- Each recent message displays its sentiment label, score, and analysis source.
 - Failed messages are retried through `chat_retry` and then preserved in `chat_dead_letter` with retry/error headers for investigation.
 
 ## Tech stack
@@ -90,6 +104,7 @@ flowchart TD
 - Redpanda (Kafka) & `confluent-kafka`
 - WebSockets
 - Pydantic
+- Hugging Face Transformers and PyTorch (optional)
 - React
 - Vite
 
@@ -106,6 +121,7 @@ backend/
     normalisation.py
     replay.py
     sample_data.py
+    sentiment.py
     state.py
   data/
     demo_chat_replay.jsonl
@@ -136,20 +152,69 @@ The backend supports:
 
 - `KAFKA_BOOTSTRAP_SERVERS`
 - `KAFKA_TOPIC_CHAT_RAW`
+- `KAFKA_TOPIC_CHAT_RETRY`
+- `KAFKA_TOPIC_CHAT_DEAD_LETTER`
 - `KAFKA_CONSUMER_GROUP`
 - `KAFKA_AUTO_OFFSET_RESET`
+- `CHAT_ANALYSER_MAX_RETRIES`
 - `CHAT_ANALYSER_CORS_ORIGINS`
 - `CHAT_ANALYSER_BROADCAST_DEBOUNCE_SECONDS`
 - `CHAT_ANALYSER_API_BASE`
+- `SENTIMENT_MODEL_ENABLED`
+- `SENTIMENT_MODEL_NAME`
+- `SENTIMENT_MODEL_MAX_LENGTH`
 
 The frontend supports:
 
 - `VITE_API_BASE`
 - `VITE_WS_BASE`
 
+Optional transformer sentiment analysis is disabled by default. To enable the
+Hugging Face CardiffNLP model, install the dependencies and set:
+
+```bash
+pip install -r requirements-ml.txt
+export SENTIMENT_MODEL_ENABLED=true
+```
+
+The default model is `cardiffnlp/twitter-roberta-base-sentiment-latest`. It is
+trained on social-media text and predicts negative, neutral, or positive
+sentiment. The model is loaded once when the first message is analysed. If it
+cannot be loaded or a prediction fails, the explainable rule-based scorer
+remains active.
+
+To return to the lightweight baseline, set:
+
+```bash
+export SENTIMENT_MODEL_ENABLED=false
+```
+
+Restart the backend after changing backend environment variables. The first
+transformer prediction may be slower while the model downloads and loads into
+memory.
+
+Transformer inference is currently performed in the consumer process. This is
+appropriate for smaller streams, but benchmark it with your own hardware before
+using it for high-volume chat; a separate inference worker or batched prediction
+would be the next scaling step.
+The selected sentiment, score, source, and rule-based label are included in
+each processed message so the two approaches can be compared.
+
 ### 1. Start the Message Broker (Redpanda)
 
-You must have Docker running.
+You must have Docker running. On macOS with Colima, start it first:
+
+```bash
+colima start
+```
+
+If the Redpanda container already exists, start it with:
+
+```bash
+docker start redpanda
+```
+
+For a new Redpanda container, use:
 
 ```bash
 docker run -d \
@@ -165,6 +230,12 @@ docker run -d \
     --check=false \
     --kafka-addr PLAINTEXT://0.0.0.0:9092 \
     --advertise-kafka-addr PLAINTEXT://127.0.0.1:9092
+```
+
+Check that the broker is available:
+
+```bash
+docker exec redpanda rpk cluster info
 ```
 
 ### 2. Start the Backend
@@ -184,6 +255,8 @@ Interactive Docs: `http://127.0.0.1:8000/docs`
 
 ### Frontend
 
+Run the frontend in a second terminal:
+
 ```bash
 cd frontend
 npm install
@@ -191,6 +264,10 @@ npm run dev
 ```
 
 Frontend: `http://localhost:5173`
+
+Open the frontend after both services are running. Submit a manual message or
+replay a file to see the dashboard update through the Kafka consumer and
+WebSocket connection.
 
 ### Replay a Chat Log
 
@@ -201,6 +278,10 @@ cd backend
 source .venv/bin/activate
 python replay_chat.py data/demo_chat_replay.jsonl --speed 5
 ```
+
+Use normal replay mode when watching the UI. Benchmark mode is intended for
+throughput measurements and sends messages as quickly as possible, so it is
+not a realistic live-chat demonstration.
 
 The replay script prints a summary at the end with total messages, elapsed time, and average throughput in `msgs/sec`.
 
@@ -240,12 +321,46 @@ python replay_chat.py path/to/chat.csv \
   --speed 10
 ```
 
+### Evaluate Sentiment
+
+The [Emote-Controlled Twitch dataset](https://github.com/konstantinkobs/emote-controlled)
+contains 1,922 labelled Twitch comments with negative (`-1`), neutral (`0`),
+and positive (`1`) labels. It is useful as an evaluation set because the
+labels were assigned by three human annotators. The source repository states
+that the data is not for commercial use, so keep the downloaded CSV outside
+this repository and review its terms before redistribution.
+
+Download only the labelled file into a local data directory:
+
+```bash
+mkdir -p ../chat_data
+curl -L \
+  https://raw.githubusercontent.com/konstantinkobs/emote-controlled/master/data/labeled_dataset.csv \
+  -o ../chat_data/labeled_twitch_sentiment.csv
+```
+
+Evaluate the fast baseline:
+
+```bash
+python evaluate_sentiment.py ../chat_data/labeled_twitch_sentiment.csv
+```
+
+Evaluate both the baseline and the optional Hugging Face model:
+
+```bash
+pip install -r requirements-ml.txt
+python evaluate_sentiment.py ../chat_data/labeled_twitch_sentiment.csv --model
+```
+
+Use `--limit 200` for a quick smoke test. The evaluator reports accuracy,
+precision, recall, and a confusion matrix summary; it does not send the
+dataset through Kafka or modify the live dashboard.
+
 ## Run tests
 
 ```bash
-cd backend
-source .venv/bin/activate
-pytest tests -q
+source backend/.venv/bin/activate
+python3 -m pytest backend/tests -q
 ```
 
 ## API
