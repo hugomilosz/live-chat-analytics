@@ -14,7 +14,7 @@ flowchart TD
     API[FastAPI Endpoint]
     Consumer[Background Consumer]
     Norm[Text Normaliser]
-    Sentiment[Sentiment Analysis]
+    Sentiment[Sentiment Analysis<br/>(rule-based / Hugging Face)]
     Cluster[Spam & Topic Aggregator]
     WS[WebSocket Broadcaster]
   end
